@@ -14,6 +14,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Найти проект (или распаковать ZIP)
+        run: |
+          if [ -z "$(find . -name project.godot)" ]; then
+            ZIP=$(find . -name '*.zip' ! -name 'assets*' | sort -V | tail -n 1)
+            if [ -n "$ZIP" ]; then
+              echo "Распаковываю $ZIP"
+              unzip -oq "$ZIP" -d unpacked
+            fi
+          fi
+          FOUND=$(find . -name project.godot | head -n 1)
+          if [ -z "$FOUND" ]; then
+            echo "::error::В репозитории нет ни project.godot, ни ZIP с проектом"
+            find . -maxdepth 2 -not -path './.git*'
+            exit 1
+          fi
+          echo "PROJECT=$(dirname "$FOUND")" >> $GITHUB_ENV
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -55,7 +72,6 @@ jobs:
           GODOT_ANDROID_KEYSTORE_RELEASE_USER: androiddebugkey
           GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: android
         run: |
-          PROJECT=$(dirname "$(find . -name project.godot | head -n 1)")
           OUT=$GITHUB_WORKSPACE/build
           mkdir -p $OUT
           $HOME/godot/godot --headless --path "$PROJECT" --import || true
