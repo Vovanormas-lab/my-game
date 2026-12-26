@@ -1,0 +1,45 @@
+name: APK
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Скачать zip из релиза
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release download $TAG -R "$GITHUB_REPOSITORY" -p '*.zip' -D dl
+          mkdir src out
+          unzip -q dl/*.zip -d src
+
+      - name: Сборка APK
+        run: |
+          cat > build.sh <<'EOF'
+          set -e
+          cfg=$(find /w/src -name project.godot | head -n 1)
+          test -n "$cfg" || { echo "Не найден project.godot"; exit 1; }
+          cd "$(dirname "$cfg")"
+          if [ -f android.keystore ]; then
+            export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$PWD/android.keystore"
+            export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+            export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          fi
+          godot --headless --path . --import
+          godot --headless --path . --export-debug "Android" /w/out/gluhie_ozera.apk
+          test -s /w/out/gluhie_ozera.apk
+          EOF
+          docker run --rm -v "$PWD:/w" barichello/godot-ci:4.5 bash /w/build.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: out/*.apk
